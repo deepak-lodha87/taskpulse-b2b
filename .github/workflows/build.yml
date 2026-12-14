@@ -1,4 +1,4 @@
-name: Build Optimus Jarvis APK
+name: Build APK Cleanly
 on:
   push:
     branches: [ "main" ]
