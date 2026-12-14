@@ -52,10 +52,7 @@ jobs:
           AIDL_FOUND=$(find "$SDK_DIR" -name "aidl" -type f 2>/dev/null | head -n 1 || true)
 
           if [ -z "$AIDL_FOUND" ]; then
-            cat << 'AIDL_EOF' > /tmp/aidl_shim.sh
-#!/usr/bin/env bash
-exit 0
-AIDL_EOF
+            printf '#!/usr/bin/env bash\nexit 0\n' > /tmp/aidl_shim.sh
             chmod +x /tmp/aidl_shim.sh
             sudo cp /tmp/aidl_shim.sh /usr/local/bin/aidl
             sudo chmod +x /usr/local/bin/aidl
