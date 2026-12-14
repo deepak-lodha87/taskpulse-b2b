@@ -1,0 +1,299 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>TaskPulse B2B</title>
+  <link rel="manifest" href="/manifest.json" />
+  <meta name="theme-color" content="#2563eb" />
+  <style>
+    body { font-family: system-ui, sans-serif; background: #0f172a; color: #f8fafc; margin: 0; padding: 14px; }
+    .card { background: #1e293b; border-radius: 12px; padding: 14px; margin-bottom: 12px; }
+    input, select, button { width: 100%; padding: 10px; margin-top: 8px; border-radius: 8px; border: 1px solid #334155; font-size: 15px; box-sizing: border-box; }
+    input, select { background: #0f172a; color: #f8fafc; }
+    button { background: #2563eb; color: #fff; border: none; font-weight: 600; cursor: pointer; }
+    .row { display: flex; gap: 8px; }
+    .row > div { flex: 1; background: #0f172a; padding: 10px; border-radius: 8px; text-align: center; }
+    .task, .log-item { display: flex; justify-content: space-between; align-items: center; gap: 8px; background: #0f172a; padding: 10px; border-radius: 8px; margin-top: 8px; }
+    .task select { width: auto; margin-top: 0; padding: 6px 8px; font-size: 13px; }
+    .done-txt { text-decoration: line-through; color: #94a3b8; }
+    .log-item { display: block; font-size: 13px; }
+    pre { background: #020617; padding: 10px; border-radius: 8px; overflow-x: auto; font-size: 12px; white-space: pre-wrap; word-break: break-all; }
+  </style>
+</head>
+<body>
+  <h2>TaskPulse B2B</h2>
+  <div class="card">
+    <input id="user" value="deepak" />
+    <input id="tokenBox" value="7101b2b3ad72785ae611133fea2d34b1c18a19eda7ed395" />
+    <button type="button" id="btnLogin">Login</button>
+    <div id="tokenStatus" style="margin-top:8px;font-size:13px;color:#4ade80;">Token: ready</div>
+  </div>
+
+  <div class="card">
+    <h3 style="margin:0 0 6px 0;">Organization Workspace</h3>
+    <select id="orgSel"><option value="">Active workspace</option></select>
+    <button type="button" id="btnSwitchOrg" style="background:#4f46e5;">Switch Workspace</button>
+    <input id="newOrgName" placeholder="New company name..." />
+    <button type="button" id="btnCreateOrg" style="background:#0891b2;">Create Organization</button>
+  </div>
+
+  <div class="card">
+    <div class="row">
+      <div>Total<br><b id="stTotal">0</b></div>
+      <div>Pending<br><b id="stPending">0</b></div>
+      <div>Done<br><b id="stDone">0</b></div>
+    </div>
+    <input id="taskTitle" placeholder="New task title..." />
+    <select id="taskPrio">
+      <option value="normal" selected>normal</option>
+      <option value="high">high</option>
+      <option value="low">low</option>
+    </select>
+    <select id="assigneeSel">
+      <option value="">Assign to self</option>
+    </select>
+    <select id="statusFilter">
+      <option value="" selected>All statuses</option>
+      <option value="pending">pending</option>
+      <option value="in_progress">in_progress</option>
+      <option value="done">done</option>
+    </select>
+    <button type="button" id="btnAdd">Add Task</button>
+    <button type="button" id="btnRefresh" style="background:#334155;">Refresh All</button>
+    <button type="button" id="btnAudit" style="background:#0f766e;">View Audit Log</button>
+    <button type="button" id="btnBackup" style="background:#7c3aed;">Backup DB</button>
+  </div>
+
+  <div class="card">
+    <h3 style="margin:0 0 6px 0;">Add Team Member</h3>
+    <input id="newMemberName" placeholder="Member username..." />
+    <select id="newMemberRole">
+      <option value="member" selected>member</option>
+      <option value="manager">manager</option>
+      <option value="admin">admin</option>
+    </select>
+    <button type="button" id="btnAddUser" style="background:#0284c7;">Create User</button>
+  </div>
+
+  <div class="card">
+    <h3 style="margin:0 0 6px 0;">Tasks</h3>
+    <div id="taskList">No tasks loaded yet.</div>
+  </div>
+
+  <div class="card">
+    <h3 style="margin:0 0 6px 0;">Audit Trail</h3>
+    <div id="auditList">Click "View Audit Log" to load recent actions.</div>
+  </div>
+
+  <div class="card">
+    <pre id="out">Ready.</pre>
+  </div>
+
+<script>
+const tok = () => document.getElementById("tokenBox").value.trim();
+const show = (x) => { document.getElementById("out").textContent = typeof x === "string" ? x : JSON.stringify(x, null, 2); };
+
+async function doLogin() {
+  const r = await fetch("/api/login", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ username: document.getElementById("user").value.trim() })
+  });
+  const d = await r.json();
+  const t = (d.user && d.user.api_token) || "";
+  if (t) {
+    document.getElementById("tokenBox").value = t;
+    document.getElementById("tokenStatus").textContent = "Token: active (" + (d.user.role || "member") + ")";
+  }
+  show(d);
+  refreshAll();
+}
+
+async function loadOrgs() {
+  const r = await fetch("/api/orgs", { headers: { "X-API-Key": tok() } });
+  const d = await r.json();
+  const sel = document.getElementById("orgSel");
+  sel.innerHTML = "";
+  (d.organizations || []).forEach((o) => {
+    const opt = document.createElement("option");
+    opt.value = o.id;
+    opt.textContent = `#${o.id} ${o.name} (${o.plan})`;
+    if (String(o.id) === String(d.active_org_id)) opt.selected = true;
+    sel.appendChild(opt);
+  });
+  return d;
+}
+
+async function createOrg() {
+  const name = document.getElementById("newOrgName").value.trim();
+  if (!name) return;
+  const r = await fetch("/api/orgs", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "X-API-Key": tok() },
+    body: JSON.stringify({ name, plan: "b2b_pro" })
+  });
+  const d = await r.json();
+  document.getElementById("newOrgName").value = "";
+  show(d);
+  loadOrgs();
+}
+
+async function switchOrg() {
+  const org_id = Number(document.getElementById("orgSel").value);
+  if (!org_id) return;
+  const r = await fetch("/api/orgs/switch", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "X-API-Key": tok() },
+    body: JSON.stringify({ org_id })
+  });
+  const d = await r.json();
+  show(d);
+  refreshAll();
+}
+
+async function loadUsers() {
+  const r = await fetch("/api/users", { headers: { "X-API-Key": tok() } });
+  const d = await r.json();
+  const sel = document.getElementById("assigneeSel");
+  const prev = sel.value;
+  sel.innerHTML = `<option value="">Assign to self</option>`;
+  (d.users || []).forEach((u) => {
+    const opt = document.createElement("option");
+    opt.value = u.id;
+    opt.textContent = `${u.username} (${u.role})`;
+    sel.appendChild(opt);
+  });
+  if (prev) sel.value = prev;
+  return d;
+}
+
+async function createUser() {
+  const username = document.getElementById("newMemberName").value.trim();
+  const role = document.getElementById("newMemberRole").value;
+  if (!username) return;
+  const r = await fetch("/api/users", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "X-API-Key": tok() },
+    body: JSON.stringify({ username, role })
+  });
+  const d = await r.json();
+  document.getElementById("newMemberName").value = "";
+  show(d);
+  loadUsers();
+}
+
+async function loadStats() {
+  const r = await fetch("/api/stats", { headers: { "X-API-Key": tok() } });
+  const d = await r.json();
+  const s = d.stats || {};
+  const st = s.by_status || {};
+  document.getElementById("stTotal").textContent = s.total_tasks ?? 0;
+  document.getElementById("stPending").textContent = st.pending ?? 0;
+  document.getElementById("stDone").textContent = st.done ?? 0;
+  return d;
+}
+
+async function loadTasks() {
+  const st = document.getElementById("statusFilter").value;
+  const q = st ? ("?status=" + encodeURIComponent(st)) : "";
+  const r = await fetch("/api/tasks" + q, { headers: { "X-API-Key": tok() } });
+  const d = await r.json();
+  const box = document.getElementById("taskList");
+  const list = d.tasks || [];
+  if (!list.length) { box.textContent = "No tasks found."; return d; }
+  box.innerHTML = "";
+  list.forEach((t) => {
+    const div = document.createElement("div");
+    div.className = "task";
+    const info = document.createElement("div");
+    info.innerHTML = `<b class="${t.status === "done" ? "done-txt" : ""}">#${t.id} ${t.title}</b><br><small>${t.priority} • ${t.status} • assigned: ${t.assignee_name || t.assigned_to}</small>`;
+    div.appendChild(info);
+
+    const sel = document.createElement("select");
+    ["pending", "in_progress", "done"].forEach((sOpt) => {
+      const o = document.createElement("option");
+      o.value = sOpt;
+      o.textContent = sOpt;
+      if (t.status === sOpt) o.selected = true;
+      sel.appendChild(o);
+    });
+    sel.onchange = () => updateStatus(t.id, sel.value);
+    div.appendChild(sel);
+    box.appendChild(div);
+  });
+  return d;
+}
+
+async function updateStatus(id, status) {
+  const r = await fetch("/api/tasks/" + id, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json", "X-API-Key": tok() },
+    body: JSON.stringify({ status })
+  });
+  const d = await r.json();
+  show(d);
+  refreshAll();
+}
+
+async function addTask() {
+  const title = document.getElementById("taskTitle").value.trim();
+  const priority = document.getElementById("taskPrio").value;
+  const assigned_to = document.getElementById("assigneeSel").value || null;
+  if (!title) return;
+  const r = await fetch("/api/tasks", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "X-API-Key": tok() },
+    body: JSON.stringify({ title, priority, assigned_to })
+  });
+  const d = await r.json();
+  document.getElementById("taskTitle").value = "";
+  show(d);
+  refreshAll();
+}
+
+async function viewAudit() {
+  const r = await fetch("/api/audit", { headers: { "X-API-Key": tok() } });
+  const d = await r.json();
+  const box = document.getElementById("auditList");
+  const logs = d.audit_logs || [];
+  if (!logs.length) { box.textContent = "No audit logs found."; return; }
+  box.innerHTML = "";
+  logs.slice(0, 8).forEach((l) => {
+    const item = document.createElement("div");
+    item.className = "log-item";
+    item.innerHTML = `<b>${l.action}</b> • <small>${l.created_at || ""}</small><br><span>${l.detail || ""}</span>`;
+    box.appendChild(item);
+  });
+  show(d);
+}
+
+async function backupDb() {
+  const r = await fetch("/api/backup", {
+    method: "POST",
+    headers: { "X-API-Key": tok() }
+  });
+  const d = await r.json();
+  show(d);
+}
+
+async function refreshAll() {
+  const st = await loadStats();
+  await loadOrgs();
+  await loadUsers();
+  await loadTasks();
+  show(st);
+}
+
+document.getElementById("btnLogin").addEventListener("click", doLogin);
+document.getElementById("btnCreateOrg").addEventListener("click", createOrg);
+document.getElementById("btnSwitchOrg").addEventListener("click", switchOrg);
+document.getElementById("btnAdd").addEventListener("click", addTask);
+document.getElementById("btnAddUser").addEventListener("click", createUser);
+document.getElementById("btnRefresh").addEventListener("click", refreshAll);
+document.getElementById("btnAudit").addEventListener("click", viewAudit);
+document.getElementById("btnBackup").addEventListener("click", backupDb);
+document.getElementById("statusFilter").addEventListener("change", loadTasks);
+</script>
+</body>
+</html>

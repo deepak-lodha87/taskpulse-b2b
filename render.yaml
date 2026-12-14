@@ -1,0 +1,13 @@
+services:
+  - type: web
+    name: taskpulse-b2b
+    env: python
+    plan: free
+    buildCommand: ""
+    startCommand: "python3 b2b_server.py"
+    healthCheckPath: /api/health
+    envVars:
+      - key: PORT
+        value: "8096"
+      - key: TASKPULSE_DB
+        value: "taskpulse_v5.db"

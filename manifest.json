@@ -1,0 +1,9 @@
+{
+  "name": "TaskPulse B2B",
+  "short_name": "TaskPulse",
+  "start_url": "/taskpulse_app.html",
+  "display": "standalone",
+  "background_color": "#0f172a",
+  "theme_color": "#2563eb",
+  "orientation": "portrait"
+}
