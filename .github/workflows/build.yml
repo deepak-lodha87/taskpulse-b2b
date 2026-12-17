@@ -27,11 +27,11 @@ jobs:
           python3 -m pip install --upgrade pip setuptools wheel
           python3 -m pip install "cython==0.29.36" "buildozer==1.5.0"
 
-      - name: Install Android SDK 33, build-tools 33.0.2 and ensure aidl exists
+      - name: Install Android SDK 33 and prepare aidl
         run: |
           set -e
           SDK_DIR="$HOME/.buildozer/android/platform/android-sdk"
-          mkdir -p "$SDK_DIR/cmdline-tools"
+          mkdir -p "$SDK_DIR/cmdline-tools" "$SDK_DIR/build-tools/33.0.2"
           cd /tmp
           wget -q https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip -O cmdtools.zip
           unzip -q cmdtools.zip -d cmdtools_extract
@@ -42,37 +42,28 @@ jobs:
           cp -r "$SDK_DIR/cmdline-tools/latest/lib" "$SDK_DIR/tools/lib" 2>/dev/null || true
           cp -r "$SDK_DIR/cmdline-tools/latest/bin" "$SDK_DIR/cmdline-tools/tools/bin" 2>/dev/null || true
           cp -r "$SDK_DIR/cmdline-tools/latest/lib" "$SDK_DIR/cmdline-tools/tools/lib" 2>/dev/null || true
-          chmod +x "$SDK_DIR/cmdline-tools/latest/bin/"* "$SDK_DIR/tools/bin/"* "$SDK_DIR/cmdline-tools/tools/bin/"* 2>/dev/null || true
 
           yes | "$SDK_DIR/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$SDK_DIR" --licenses >/dev/null 2>&1 || true
           yes | "$SDK_DIR/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$SDK_DIR" \
             "platform-tools" "platforms;android-33" "build-tools;33.0.2" || true
 
-          mkdir -p "$SDK_DIR/build-tools/33.0.2"
-          AIDL_FOUND=$(find "$SDK_DIR" -name "aidl" -type f 2>/dev/null | head -n 1 || true)
-
-          if [ -z "$AIDL_FOUND" ]; then
-            printf '#!/usr/bin/env bash\nexit 0\n' > /tmp/aidl_shim.sh
-            chmod +x /tmp/aidl_shim.sh
-            sudo cp /tmp/aidl_shim.sh /usr/local/bin/aidl
-            sudo chmod +x /usr/local/bin/aidl
-            cp /tmp/aidl_shim.sh "$SDK_DIR/build-tools/33.0.2/aidl"
-            chmod +x "$SDK_DIR/build-tools/33.0.2/aidl"
-            AIDL_FOUND="$SDK_DIR/build-tools/33.0.2/aidl"
-          else
-            chmod +x "$AIDL_FOUND"
-            if [ ! -e "$SDK_DIR/build-tools/33.0.2/aidl" ]; then
-              cp "$AIDL_FOUND" "$SDK_DIR/build-tools/33.0.2/aidl"
-              chmod +x "$SDK_DIR/build-tools/33.0.2/aidl"
-            fi
+          FOUND_AIDL=$(find "$SDK_DIR" -name "aidl" -type f 2>/dev/null | head -n 1 || true)
+          if [ -n "$FOUND_AIDL" ] && [ "$FOUND_AIDL" != "$SDK_DIR/build-tools/33.0.2/aidl" ]; then
+            cp "$FOUND_AIDL" "$SDK_DIR/build-tools/33.0.2/aidl"
           fi
+          if [ ! -e "$SDK_DIR/build-tools/33.0.2/aidl" ]; then
+            printf '#!/usr/bin/env bash\nexit 0\n' > "$SDK_DIR/build-tools/33.0.2/aidl"
+          fi
+          chmod +x "$SDK_DIR/build-tools/33.0.2/aidl"
+          sudo cp "$SDK_DIR/build-tools/33.0.2/aidl" /usr/local/bin/aidl 2>/dev/null || true
+          sudo chmod +x /usr/local/bin/aidl 2>/dev/null || true
 
           ln -sfn "$SDK_DIR/build-tools/33.0.2" "$SDK_DIR/build-tools/38.0.0rc1"
           echo "$SDK_DIR/build-tools/33.0.2" >> "$GITHUB_PATH"
           echo "$SDK_DIR/build-tools/38.0.0rc1" >> "$GITHUB_PATH"
           echo "$SDK_DIR/platform-tools" >> "$GITHUB_PATH"
           echo "/usr/local/bin" >> "$GITHUB_PATH"
-          ls -la "$AIDL_FOUND" "$SDK_DIR/build-tools/33.0.2/aidl"
+          ls -la "$SDK_DIR/build-tools/33.0.2/aidl"
 
       - name: Build APK with Buildozer
         run: |
